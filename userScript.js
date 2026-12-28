@@ -15,6 +15,7 @@
     BACK: 10009, ESC: 27,
     PLAYPAUSE: 10252, PLAY: 415, PAUSE: 19,
     NEXT: 10233, PREV: 10232, FF: 417, REW: 412,
+    CH_UP: 427, CH_DOWN: 428,
     RED: 403, GREEN: 404, YELLOW: 405, BLUE: 406
   };
   var SEEK_SECONDS = 5;
@@ -285,6 +286,7 @@
   var pointerX = 0;
   var pointerY = 0;
   var pointerStep = 42;
+  var pointerVerticalStep = 21;
   var lastYellowToggle = 0;
 
   function drawPointer() {
@@ -323,7 +325,7 @@
   }
 
   function scrollPointerWithMove(dir) {
-    var edge = 55;
+    var edge = 21;
 
     // Chỉ cuộn khi con trỏ đã chạm gần mép màn hình.
     if (dir < 0 && pointerY > edge) return;
@@ -343,11 +345,33 @@
     NAV_METHODS.scroll(dir);
   }
 
+  function scrollPointerPage(dir) {
+    var video = currentVideo();
+    var box = scrollableAncestor(video || document.body);
+    if (!box) return;
+
+    var maxScroll = box.scrollHeight - box.clientHeight;
+    if (maxScroll <= 1) return;
+
+    var current = box.scrollTop;
+    if (dir < 0 && current <= 1) return;
+    if (dir > 0 && current >= maxScroll - 1) return;
+
+    NAV_METHODS.scroll(dir);
+  }
+
   function handlePointerKey(code) {
+    if (code === KEY.CH_UP) {
+      scrollPointerPage(1);
+      return true;
+    } else if (code === KEY.CH_DOWN) {
+      scrollPointerPage(-1);
+      return true;
+    }
     if (code === KEY.UP) {
-      pointerY -= pointerStep;
+      pointerY -= pointerVerticalStep;
     } else if (code === KEY.DOWN) {
-      pointerY += pointerStep;
+      pointerY += pointerVerticalStep;
     } else if (code === KEY.LEFT) {
       pointerX -= pointerStep;
     } else if (code === KEY.RIGHT) {
