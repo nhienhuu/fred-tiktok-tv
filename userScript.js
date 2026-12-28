@@ -322,21 +322,18 @@
     count(pointerMode ? 'pointer.on' : 'pointer.off');
   }
 
-  function scrollPointerAtEdge(dir) {
+  function scrollPointerWithMove(dir) {
+    var video = currentVideo();
     var target = document.elementFromPoint(pointerX, pointerY);
-    if (!target || target === pointerEl) {
-      target = currentVideo() || document.body;
-    }
+    var box = scrollableAncestor(video || target || document.body);
 
-    var box = scrollableAncestor(target);
     if (!box) return;
 
     var maxScroll = box.scrollHeight - box.clientHeight;
-    var currentScroll = box.scrollTop;
+    if (maxScroll <= 1) return;
 
-    // Không cuộn nếu đã đến đầu hoặc cuối nội dung.
-    if (dir < 0 && currentScroll <= 1) return;
-    if (dir > 0 && currentScroll >= maxScroll - 1) return;
+    if (dir < 0 && box.scrollTop <= 1) return;
+    if (dir > 0 && box.scrollTop >= maxScroll - 1) return;
 
     box.scrollBy({
       top: dir * pointerStep,
@@ -346,17 +343,11 @@
 
   function handlePointerKey(code) {
     if (code === KEY.UP) {
-      if (pointerY <= pointerStep) {
-        scrollPointerAtEdge(-1);
-      } else {
-        pointerY -= pointerStep;
-      }
+      pointerY -= pointerStep;
+      scrollPointerWithMove(-1);
     } else if (code === KEY.DOWN) {
-      if (pointerY >= window.innerHeight - pointerStep) {
-        scrollPointerAtEdge(1);
-      } else {
-        pointerY += pointerStep;
-      }
+      pointerY += pointerStep;
+      scrollPointerWithMove(1);
     } else if (code === KEY.LEFT) {
       pointerX -= pointerStep;
     } else if (code === KEY.RIGHT) {
