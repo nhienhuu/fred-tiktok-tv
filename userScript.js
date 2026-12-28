@@ -323,6 +323,12 @@
   }
 
   function scrollPointerWithMove(dir) {
+    var edge = 55;
+
+    // Chỉ cuộn khi con trỏ đã chạm gần mép màn hình.
+    if (dir < 0 && pointerY > edge) return;
+    if (dir > 0 && pointerY < window.innerHeight - edge) return;
+
     var video = currentVideo();
     var box = scrollableAncestor(video || document.body);
     if (!box) return;
@@ -340,10 +346,8 @@
   function handlePointerKey(code) {
     if (code === KEY.UP) {
       pointerY -= pointerStep;
-      scrollPointerWithMove(-1);
     } else if (code === KEY.DOWN) {
       pointerY += pointerStep;
-      scrollPointerWithMove(1);
     } else if (code === KEY.LEFT) {
       pointerX -= pointerStep;
     } else if (code === KEY.RIGHT) {
@@ -367,7 +371,12 @@
 
     pointerX = Math.max(0, Math.min(window.innerWidth, pointerX));
     pointerY = Math.max(0, Math.min(window.innerHeight, pointerY));
+
     drawPointer();
+
+    if (code === KEY.UP) scrollPointerWithMove(-1);
+    if (code === KEY.DOWN) scrollPointerWithMove(1);
+
     return true;
   }
 
