@@ -349,6 +349,278 @@
     return true;
   }
 
+
+  // ---------- focus navigation ----------
+  var focusEl = null;
+  var focusOutline = null;
+  var focusOutlineOffset = null;
+
+  function videoIsPlaying() {
+    var v = currentVideo();
+    return !!(v && !v.paused && !v.ended);
+  }
+
+  function isCommentTarget(el) {
+    var p = el;
+    var re = /comment|reply|replies|comment-list/i;
+
+    for (var i = 0; p && i < 6; i++, p = p.parentElement) {
+      var attrs = [
+        p.getAttribute('aria-label'),
+        p.getAttribute('title'),
+        p.getAttribute('data-e2e'),
+        p.getAttribute('data-testid'),
+        p.getAttribute('href'),
+        typeof p.className === 'string' ? p.className : ''
+      ];
+
+      for (var j = 0; j < attrs.length; j++) {
+        if (attrs[j] && re.test(attrs[j])) return true;
+      }
+    }
+    return false;
+  }
+
+  function focusTargets() {
+    var selector =
+      'a[href],button,[role="button"],[role="link"],' +
+      '[role="listitem"],[tabindex]:not([tabindex="-1"]),' +
+      '[data-e2e="recommend-list-item-container"]';
+
+    var nodes = document.querySelectorAll(selector);
+    var out = [];
+
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+
+      if (!el || el.disabled ||
+          el.getAttribute('aria-hidden') === 'true' ||
+          el.hasAttribute('inert') ||
+          isCommentTarget(el)) continue;
+
+      // Nếu nằm bên trong một ô video đã được chọn làm mục focus,
+      // không tạo thêm focus trùng cho các phần tử con.
+      var parent = el.parentElement;
+      var insideVideoCard = false;
+
+      while (parent && parent !== document.body) {
+        if (parent.matches &&
+            parent.matches('[data-e2e="recommend-list-item-container"]')) {
+          insideVideoCard = true;
+          break;
+        }
+        parent = parent.parentElement;
+      }
+
+      if (insideVideoCard) continue;
+
+      var style = getComputedStyle(el);
+      if (style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          style.pointerEvents === 'none') continue;
+
+      var r = el.getBoundingClientRect();
+      if (r.width < 30 || r.height < 25) continue;
+      if (!el.offsetWidth && !el.offsetHeight) continue;
+
+      out.push(el);
+    }
+
+    return out;
+  }
+
+  function clearFocus() {
+    if (focusEl) {
+      focusEl.style.outline = focusOutline || '';
+      focusEl.style.outlineOffset = focusOutlineOffset || '';
+    }
+    focusEl = null;
+    focusOutline = null;
+    focusOutlineOffset = null;
+  }
+
+  function setFocus(el) {
+    if (!el) return false;
+
+    if (focusEl && focusEl !== el) clearFocus();
+
+    if (focusEl !== el) {
+      focusOutline = el.style.outline;
+      focusOutlineOffset = el.style.outlineOffset;
+    }
+
+    focusEl = el;
+    el.style.outline = '4px solid #FFD400';
+    el.style.outlineOffset = '3px';
+
+    try {
+      el.focus({ preventScroll: true });
+    } catch (e) {
+      try { el.focus(); } catch (e2) {}
+    }
+
+    // Tự cuộn khi mục focus bị khuất khỏi màn hình
+    // hoặc bị che trong vùng cuộn chứa nó.
+    try {
+      var r = el.getBoundingClientRect();
+      var needsScroll =
+        r.top < 8 ||
+        r.bottom > window.innerHeight - 8 ||
+        r.left < 8 ||
+        r.right > window.innerWidth - 8;
+
+      var p = el.parentElement;
+
+      while (p && p !== document.body) {
+        var st = getComputedStyle(p);
+        var scrollable =
+          /(auto|scroll|hidden)/.test(st.overflowY + ' ' + st.overflowX) &&
+          (p.scrollHeight > p.clientHeight + 4 ||
+           p.scrollWidth > p.clientWidth + 4);
+
+        if (scrollable) {
+          var pr = p.getBoundingClientRect();
+          if (r.top < pr.top || r.bottom > pr.bottom ||
+              r.left < pr.left || r.right > pr.right) {
+            needsScroll = true;
+            break;
+          }
+        }
+        p = p.parentElement;
+      }
+
+      if (needsScroll) {
+        el.scrollIntoView({
+          block: 'nearest',
+          inline: 'nearest',
+          behavior: 'smooth'
+        });
+      }
+    } catch (e) {}
+
+    return true;
+  }
+
+  function focusNavigate(code, retry) {
+    var items = focusTargets();
+    if (!items.length) return false;
+
+    var current = focusEl;
+    if (current && !document.documentElement.contains(current)) {
+      clearFocus();
+      current = null;
+    }
+
+    // Chưa có focus: chọn mục gần tâm màn hình nhất.
+    if (!current) {
+      var cx = window.innerWidth / 2;
+      var cy = window.innerHeight / 2;
+      var first = null;
+      var firstScore = Infinity;
+
+      for (var i = 0; i < items.length; i++) {
+        var r0 = items[i].getBoundingClientRect();
+        var dx0 = r0.left + r0.width / 2 - cx;
+        var dy0 = r0.top + r0.height / 2 - cy;
+        var s0 = dx0 * dx0 + dy0 * dy0;
+
+        if (s0 < firstScore) {
+          firstScore = s0;
+          first = items[i];
+        }
+      }
+
+      return setFocus(first);
+    }
+
+    if (code === KEY.OK) return false;
+
+    var cr = current.getBoundingClientRect();
+    var x = cr.left + cr.width / 2;
+    var y = cr.top + cr.height / 2;
+    var best = null;
+    var bestScore = Infinity;
+
+    for (var j = 0; j < items.length; j++) {
+      var el = items[j];
+      if (el === current) continue;
+
+      var r = el.getBoundingClientRect();
+      var tx = r.left + r.width / 2;
+      var ty = r.top + r.height / 2;
+      var dx = tx - x;
+      var dy = ty - y;
+      var primary, cross;
+
+      if (code === KEY.RIGHT) {
+        if (dx <= 5) continue;
+        primary = dx;
+        cross = Math.abs(dy);
+      } else if (code === KEY.LEFT) {
+        if (dx >= -5) continue;
+        primary = -dx;
+        cross = Math.abs(dy);
+      } else if (code === KEY.DOWN) {
+        if (dy <= 5) continue;
+        primary = dy;
+        cross = Math.abs(dx);
+      } else if (code === KEY.UP) {
+        if (dy >= -5) continue;
+        primary = -dy;
+        cross = Math.abs(dx);
+      } else {
+        continue;
+      }
+
+      var score = primary + cross * 1.7;
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    }
+
+    if (best) return setFocus(best);
+
+    // Đến mép danh sách: cuộn thêm để tải/hiện các mục tiếp theo.
+    if (!retry) {
+      var box = scrollableAncestor(current);
+      var amount = Math.max(180, Math.round(
+        (box.clientHeight || window.innerHeight) * 0.65
+      ));
+
+      if (code === KEY.DOWN) box.scrollBy({top: amount, behavior:'smooth'});
+      if (code === KEY.UP) box.scrollBy({top: -amount, behavior:'smooth'});
+      if (code === KEY.RIGHT) box.scrollBy({left: amount, behavior:'smooth'});
+      if (code === KEY.LEFT) box.scrollBy({left: -amount, behavior:'smooth'});
+
+      setTimeout(function() {
+        focusNavigate(code, true);
+      }, 450);
+    }
+
+    return true;
+  }
+
+  function focusActivate() {
+    if (!focusEl || !document.documentElement.contains(focusEl)) {
+      focusNavigate(KEY.OK);
+      return true;
+    }
+
+    // Click đúng phần tử đang focus.
+    // Với ô video, sự kiện click của chính ô đó sẽ mở/phát video.
+    try {
+      focusEl.click();
+    } catch (e) {}
+
+    return true;
+  }
+
+  function handleFocusKey(code) {
+    if (code === KEY.OK) return focusActivate();
+    return focusNavigate(code);
+  }
+
   // ---------- keys ----------
   var ACTIONS = {};
   ACTIONS[KEY.DOWN] = ['next', function () { navigate(1); }];
@@ -396,6 +668,19 @@
     e.stopImmediatePropagation();
     return;
   }
+
+  if (!pointerMode &&
+      !videoIsPlaying() &&
+      (e.keyCode === KEY.UP || e.keyCode === KEY.DOWN ||
+       e.keyCode === KEY.LEFT || e.keyCode === KEY.RIGHT ||
+       e.keyCode === KEY.OK)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    handleFocusKey(e.keyCode);
+    return;
+  }
+
+  if (videoIsPlaying()) clearFocus();
 
   var action = ACTIONS[e.keyCode];
     if (!action) { count('key.unmapped'); return; }
