@@ -324,21 +324,17 @@
 
   function scrollPointerWithMove(dir) {
     var video = currentVideo();
-    var target = document.elementFromPoint(pointerX, pointerY);
-    var box = scrollableAncestor(video || target || document.body);
-
+    var box = scrollableAncestor(video || document.body);
     if (!box) return;
 
     var maxScroll = box.scrollHeight - box.clientHeight;
     if (maxScroll <= 1) return;
 
-    if (dir < 0 && box.scrollTop <= 1) return;
-    if (dir > 0 && box.scrollTop >= maxScroll - 1) return;
+    var current = box.scrollTop;
+    if (dir < 0 && current <= 1) return;
+    if (dir > 0 && current >= maxScroll - 1) return;
 
-    box.scrollBy({
-      top: dir * pointerStep,
-      behavior: 'auto'
-    });
+    NAV_METHODS.scroll(dir);
   }
 
   function handlePointerKey(code) {
