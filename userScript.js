@@ -217,8 +217,15 @@
     var v = currentVideo();
     if (!v) { toast('No video'); count('noVideo'); return; }
     if (v.muted) { v.muted = false; count('unmuted'); }
-    if (v.paused) { v.play().catch(function () {}); toast('▶ Play'); }
-    else { v.pause(); toast('❚❚ Pause'); }
+    if (v.paused) {
+      focusPausedByUser = false;
+      v.play().catch(function () {});
+      toast('▶ Play');
+    } else {
+      v.pause();
+      focusPausedByUser = true;
+      toast('❚❚ Pause');
+    }
   }
   function seek(sec) {
     var v = currentVideo();
@@ -355,7 +362,10 @@
   var focusOutline = null;
   var focusOutlineOffset = null;
 
+  var focusPausedByUser = false;
+
   function videoIsPlaying() {
+    if (focusPausedByUser) return false;
     var v = currentVideo();
     return !!(v && !v.paused && !v.ended);
   }
@@ -609,6 +619,7 @@
 
     // Click đúng phần tử đang focus.
     // Với ô video, sự kiện click của chính ô đó sẽ mở/phát video.
+    focusPausedByUser = false;
     try {
       focusEl.click();
     } catch (e) {}
