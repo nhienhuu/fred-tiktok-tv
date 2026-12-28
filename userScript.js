@@ -18,6 +18,45 @@
     CH_UP: 427, CH_DOWN: 428,
     RED: 403, GREEN: 404, YELLOW: 405, BLUE: 406
   };
+  function registerChannelKeys() {
+    var api = window.tizen && window.tizen.tvinputdevice;
+    if (!api) {
+      log('TVInputDevice API unavailable');
+      return;
+    }
+
+    try {
+      var supported = api.getSupportedKeys();
+      var wanted = {
+        ChannelUp: 'CH_UP',
+        ChannelDown: 'CH_DOWN'
+      };
+      var found = {};
+
+      supported.forEach(function (key) {
+        var prop = wanted[key.name];
+        if (!prop) return;
+
+        try {
+          api.registerKey(key.name);
+          KEY[prop] = key.code;
+          found[key.name] = true;
+          log(key.name + ' registered, keyCode=' + key.code);
+        } catch (e) {
+          log(key.name + ' registration failed: ' + e.name + ': ' + e.message);
+        }
+      });
+
+      ['ChannelUp', 'ChannelDown'].forEach(function (name) {
+        if (!found[name]) log(name + ' not supported or not registered');
+      });
+    } catch (e) {
+      log('TVInputDevice access failed: ' + e.name + ': ' + e.message);
+    }
+  }
+
+  registerChannelKeys();
+
   var SEEK_SECONDS = 5;
 
   // ---------- telemetry ----------
