@@ -618,6 +618,7 @@
   document.addEventListener('keydown', function (e) {
     if (sendingEscape) return; // our own Escape is meant for TikTok's popup
     var t = e.target;
+    if (pointerMode) toast('KeyCode: ' + e.keyCode + ' / ' + e.key, 2500);
     // Let typing and the login popup get the keys, except Back which should still close things.
     var typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     if (e.keyCode === KEY.GREEN) { e.preventDefault(); qrLogin(); return; }
