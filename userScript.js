@@ -322,12 +322,46 @@
     count(pointerMode ? 'pointer.on' : 'pointer.off');
   }
 
+  function scrollPointerAtEdge(dir) {
+    var target = document.elementFromPoint(pointerX, pointerY);
+    if (!target || target === pointerEl) {
+      target = currentVideo() || document.body;
+    }
+
+    var box = scrollableAncestor(target);
+    if (!box) return;
+
+    var maxScroll = box.scrollHeight - box.clientHeight;
+    var currentScroll = box.scrollTop;
+
+    // Không cuộn nếu đã đến đầu hoặc cuối nội dung.
+    if (dir < 0 && currentScroll <= 1) return;
+    if (dir > 0 && currentScroll >= maxScroll - 1) return;
+
+    box.scrollBy({
+      top: dir * pointerStep,
+      behavior: 'auto'
+    });
+  }
+
   function handlePointerKey(code) {
-    if (code === KEY.UP) pointerY -= pointerStep;
-    else if (code === KEY.DOWN) pointerY += pointerStep;
-    else if (code === KEY.LEFT) pointerX -= pointerStep;
-    else if (code === KEY.RIGHT) pointerX += pointerStep;
-    else if (code === KEY.OK) {
+    if (code === KEY.UP) {
+      if (pointerY <= pointerStep) {
+        scrollPointerAtEdge(-1);
+      } else {
+        pointerY -= pointerStep;
+      }
+    } else if (code === KEY.DOWN) {
+      if (pointerY >= window.innerHeight - pointerStep) {
+        scrollPointerAtEdge(1);
+      } else {
+        pointerY += pointerStep;
+      }
+    } else if (code === KEY.LEFT) {
+      pointerX -= pointerStep;
+    } else if (code === KEY.RIGHT) {
+      pointerX += pointerStep;
+    } else if (code === KEY.OK) {
       drawPointer();
 
       var target = document.elementFromPoint(pointerX, pointerY);
