@@ -318,6 +318,7 @@
     }
 
     drawPointer();
+    updateFocusHighlight();
     count(pointerMode ? 'pointer.on' : 'pointer.off');
   }
 
@@ -349,6 +350,199 @@
     return true;
   }
 
+  // ---------- d-pad focus mode ----------
+  var focusMode = false;
+  var focusNode = null;
+
+  function focusStyle() {
+    if (document.getElementById('fred-tv-focus-style')) return;
+    var style = document.createElement('style');
+    style.id = 'fred-tv-focus-style';
+    style.textContent =
+      '.fred-tv-focused {' +
+      'outline: 4px solid #00e5ff !important;' +
+      'outline-offset: 4px !important;' +
+      'box-shadow: 0 0 0 3px rgba(0,0,0,.85) !important;' +
+      '}';
+    document.head.appendChild(style);
+  }
+
+  function updateFocusHighlight() {
+    if (!focusNode) return;
+    if (focusMode && !pointerMode && focusNode.isConnected) {
+      focusNode.classList.add('fred-tv-focused');
+    } else {
+      focusNode.classList.remove('fred-tv-focused');
+    }
+  }
+
+  function focusCandidates() {
+    var nodes = document.querySelectorAll(
+      'video,a,button,[role="button"],[role="link"],[tabindex]'
+    );
+    var result = [];
+    var activeVideo = currentVideo();
+
+    nodes.forEach(function (el) {
+      if (!el || el.disabled ||
+          (el.tabIndex < 0 && el.tagName !== 'VIDEO')) return;
+
+      if (el.tagName === 'VIDEO' && el !== activeVideo) return;
+
+      var style = getComputedStyle(el);
+      if (style.display === 'none' ||
+          style.visibility === 'hidden' ||
+          Number(style.opacity) === 0) return;
+
+      var r = el.getBoundingClientRect();
+      if (r.width < 12 || r.height < 12 ||
+          r.bottom <= 0 || r.right <= 0 ||
+          r.top >= innerHeight || r.left >= innerWidth) return;
+
+      var p = el;
+      var depth = 0;
+      while (p && depth++ < 7) {
+        var info = (
+          (p.getAttribute('data-e2e') || '') + ' ' +
+          (p.getAttribute('aria-label') || '') + ' ' +
+          (p.getAttribute('data-testid') || '')
+        ).toLowerCase();
+
+        if (/comment|reply|share-comment/.test(info)) return;
+        p = p.parentElement;
+      }
+
+      result.push(el);
+    });
+
+    return result;
+  }
+
+  function setFocusNode(el) {
+    if (!el) return;
+    if (focusNode) focusNode.classList.remove('fred-tv-focused');
+    focusNode = el;
+    focusStyle();
+    updateFocusHighlight();
+
+    try {
+      el.scrollIntoView({
+        block: 'nearest',
+        inline: 'nearest',
+        behavior: 'auto'
+      });
+    } catch (_) {
+      try { el.scrollIntoView(false); } catch (_) {}
+    }
+  }
+
+  function initializeFocus() {
+    var nodes = focusCandidates();
+    if (!nodes.length) return;
+
+    var cx = innerWidth / 2;
+    var cy = innerHeight / 2;
+    var best = null;
+    var bestScore = Infinity;
+
+    nodes.forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      var dx = r.left + r.width / 2 - cx;
+      var dy = r.top + r.height / 2 - cy;
+      var score = dx * dx + dy * dy;
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    });
+
+    setFocusNode(best);
+  }
+
+  function toggleFocusMode() {
+    focusMode = !focusMode;
+
+    if (focusMode) {
+      focusStyle();
+      initializeFocus();
+    } else {
+      if (focusNode) focusNode.classList.remove('fred-tv-focused');
+      focusNode = null;
+    }
+
+    count(focusMode ? 'focus.on' : 'focus.off');
+    toast(focusMode ? 'D-pad Focus ON' : 'Normal D-pad ON', 1800);
+  }
+
+  function handleFocusKey(code) {
+    if (code === KEY.OK) {
+      if (!focusNode || !focusNode.isConnected) {
+        initializeFocus();
+        return true;
+      }
+
+      focusNode.click();
+      count('focus.select');
+      return true;
+    }
+
+    if (![KEY.UP, KEY.DOWN, KEY.LEFT, KEY.RIGHT].includes(code)) {
+      return false;
+    }
+
+    var nodes = focusCandidates();
+    if (!nodes.length) return true;
+
+    if (!focusNode || !focusNode.isConnected) {
+      initializeFocus();
+      return true;
+    }
+
+    var r = focusNode.getBoundingClientRect();
+    var cx = r.left + r.width / 2;
+    var cy = r.top + r.height / 2;
+    var best = null;
+    var bestScore = Infinity;
+
+    nodes.forEach(function (el) {
+      if (el === focusNode) return;
+
+      var b = el.getBoundingClientRect();
+      var dx = b.left + b.width / 2 - cx;
+      var dy = b.top + b.height / 2 - cy;
+      var primary;
+      var secondary;
+
+      if (code === KEY.RIGHT) {
+        if (dx <= 5) return;
+        primary = dx;
+        secondary = Math.abs(dy);
+      } else if (code === KEY.LEFT) {
+        if (dx >= -5) return;
+        primary = -dx;
+        secondary = Math.abs(dy);
+      } else if (code === KEY.DOWN) {
+        if (dy <= 5) return;
+        primary = dy;
+        secondary = Math.abs(dx);
+      } else {
+        if (dy >= -5) return;
+        primary = -dy;
+        secondary = Math.abs(dx);
+      }
+
+      var score = primary + secondary * 2.2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
+    });
+
+    if (best) setFocusNode(best);
+    return true;
+  }
+
   // ---------- keys ----------
   var ACTIONS = {};
   ACTIONS[KEY.DOWN] = ['next', function () { navigate(1); }];
@@ -372,13 +566,20 @@
     var t = e.target;
     // Let typing and the login popup get the keys, except Back which should still close things.
     var typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
-    if (e.keyCode === KEY.GREEN || e.keyCode === KEY.BLUE) { e.preventDefault(); qrLogin(); return; }  // Fred: green/blue = sign in with QR
+    if (e.keyCode === KEY.GREEN) { e.preventDefault(); qrLogin(); return; }
     if (onLoginPage() && e.keyCode !== KEY.BACK) { e.preventDefault(); return; }
     if ((loginModal() || signupBox()) && e.keyCode !== KEY.BACK) {  // Fred: arrows and OK work inside popups
       if (popupKey(e.keyCode)) { e.preventDefault(); e.stopImmediatePropagation(); }
       count('key.popup'); return;
     }
     if (typing && e.keyCode !== KEY.BACK) { count('key.passedToPopup'); return; }
+
+    if (e.keyCode === KEY.BLUE) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      toggleFocusMode();
+      return;
+    }
 
   if (e.keyCode === KEY.YELLOW) {
     e.preventDefault();
@@ -392,6 +593,12 @@
   }
 
   if (pointerMode && handlePointerKey(e.keyCode)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
+
+  if (!pointerMode && focusMode && handleFocusKey(e.keyCode)) {
     e.preventDefault();
     e.stopImmediatePropagation();
     return;
