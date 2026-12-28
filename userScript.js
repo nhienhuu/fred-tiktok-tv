@@ -278,6 +278,77 @@
   function qrLogin() { location.href = 'https://www.tiktok.com/login/qrcode'; }
   function onLoginPage() { return location.pathname.indexOf('/login') === 0; }
 
+
+  // ---------- virtual pointer ----------
+  var pointerMode = false;
+  var pointerEl = null;
+  var pointerX = 0;
+  var pointerY = 0;
+  var pointerStep = 42;
+  var lastYellowToggle = 0;
+
+  function drawPointer() {
+    if (!pointerEl) {
+      pointerEl = document.createElement('div');
+      pointerEl.textContent = '⊕';
+      pointerEl.setAttribute('aria-hidden', 'true');
+      pointerEl.style.cssText =
+        'position:fixed;z-index:2147483647;display:none;' +
+        'pointer-events:none;transform:translate(-50%,-50%);' +
+        'font-size:42px;font-weight:bold;line-height:1;' +
+        'color:white;text-shadow:0 0 4px black,0 0 8px black;';
+      document.body.appendChild(pointerEl);
+    }
+
+    if (!pointerEl.isConnected) {
+      document.body.appendChild(pointerEl);
+    }
+
+    pointerEl.style.left = pointerX + 'px';
+    pointerEl.style.top = pointerY + 'px';
+    pointerEl.style.display = pointerMode ? 'block' : 'none';
+  }
+
+  function togglePointerMode() {
+    pointerMode = !pointerMode;
+
+    if (pointerMode) {
+      pointerX = Math.round(window.innerWidth / 2);
+      pointerY = Math.round(window.innerHeight / 2);
+    }
+
+    drawPointer();
+    count(pointerMode ? 'pointer.on' : 'pointer.off');
+  }
+
+  function handlePointerKey(code) {
+    if (code === KEY.UP) pointerY -= pointerStep;
+    else if (code === KEY.DOWN) pointerY += pointerStep;
+    else if (code === KEY.LEFT) pointerX -= pointerStep;
+    else if (code === KEY.RIGHT) pointerX += pointerStep;
+    else if (code === KEY.OK) {
+      drawPointer();
+
+      var target = document.elementFromPoint(pointerX, pointerY);
+      if (target && target !== pointerEl) {
+        var clickable = target.closest
+          ? target.closest('button,a,[role="button"],[role="link"],[tabindex],input,select,textarea')
+          : null;
+
+        (clickable || target).click();
+        count('pointer.click');
+      }
+      return true;
+    } else {
+      return false;
+    }
+
+    pointerX = Math.max(0, Math.min(window.innerWidth, pointerX));
+    pointerY = Math.max(0, Math.min(window.innerHeight, pointerY));
+    drawPointer();
+    return true;
+  }
+
   // ---------- keys ----------
   var ACTIONS = {};
   ACTIONS[KEY.DOWN] = ['next', function () { navigate(1); }];
@@ -308,7 +379,25 @@
       count('key.popup'); return;
     }
     if (typing && e.keyCode !== KEY.BACK) { count('key.passedToPopup'); return; }
-    var action = ACTIONS[e.keyCode];
+
+  if (e.keyCode === KEY.YELLOW) {
+    e.preventDefault();
+    var yellowNow = Date.now();
+
+    if (e.repeat !== true && yellowNow - lastYellowToggle > 700) {
+      lastYellowToggle = yellowNow;
+      togglePointerMode();
+    }
+    return;
+  }
+
+  if (pointerMode && handlePointerKey(e.keyCode)) {
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    return;
+  }
+
+  var action = ACTIONS[e.keyCode];
     if (!action) { count('key.unmapped'); return; }
     e.preventDefault();
     e.stopImmediatePropagation();
